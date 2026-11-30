@@ -33,6 +33,9 @@ Weitere Elemente:
 - Kanal-Fader, FILTER (DJ-Filter), EQ HI/MID/LOW: wirken auf den linken bzw. rechten Kanal. Was das ist, stellst du im Mixer unter „DDJ-Mischpult steuert“ ein: Part A / B, Loops 1–4 / 5–8 oder gewählte Loop-Spur / Master
 - Crossfader: Part A ↔ Part B
 
+## Sustain-Pedal
+Das Pedal am FP-30 hält standardmäßig die Töne von Part A **und** Part B, also auch das, was du auf dem Oxygen spielst. Abschaltbar unter Steuerung → Roland FP-30 → „Pedal für beide Parts“.
+
 ## LED-Rückmeldung
 Klangwerk schickt Leucht-Signale zurück an DDJ-400 und Oxygen (abschaltbar unter Steuerung → LEDs):
 - Pad leuchtet: Spur läuft, Sektion oder Preset ist aktiv

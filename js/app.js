@@ -916,7 +916,7 @@ $('#tourAsk').addEventListener('click',e=>{const b=e.target.closest('[data-tl]')
 function renderCtl(){if(typeof refreshMLTargets==='function'&&typeof ML!=='undefined')try{refreshMLTargets();}catch(e){}if(!VIS.steuerung)return;renderSheet();
   const ins=midi?[...midi.inputs.values()]:[],outs=midi?[...midi.outputs.values()]:[];
   $('#ctlDevs').innerHTML=Object.entries(TOURS).map(([k,T])=>{const inp=ins.find(x=>T.m.test(x.name));
-    return`<div class="dev"><b>${T.n}</b><span class="${inp?'ok':'no'}">${inp?'verbunden':'nicht verbunden'}</span><span class="no">${toured.includes(k)?'eingerichtet':''}</span>${inp?`<select data-dev="${esc(inp.name)}" aria-label="Rolle">${Object.entries(ROLE_L).map(([r,l])=>`<option value="${r}"${roleOf(inp.name)===r?' selected':''}>${l}</option>`).join('')}</select>`:''}${k!=='fp'?`<label class="no"><input type="checkbox" data-led="${k}"${LEDON[k]!==false?' checked':''}> LEDs</label>`:''}<button data-tour="${k}">Geführte Einrichtung</button></div>`;}).join('')+
+    return`<div class="dev"><b>${T.n}</b><span class="${inp?'ok':'no'}">${inp?'verbunden':'nicht verbunden'}</span><span class="no">${toured.includes(k)?'eingerichtet':''}</span>${inp?`<select data-dev="${esc(inp.name)}" aria-label="Rolle">${Object.entries(ROLE_L).map(([r,l])=>`<option value="${r}"${roleOf(inp.name)===r?' selected':''}>${l}</option>`).join('')}</select>`:''}${k!=='fp'?`<label class="no"><input type="checkbox" data-led="${k}"${LEDON[k]!==false?' checked':''}> LEDs</label>`:`<label class="no" title="Ein Pedal hält die Töne von Part A und Part B (z. B. FP-30-Pedal auch für das Oxygen)"><input type="checkbox" data-susall${LS.get('kw.susAll',true)?' checked':''}> Pedal für beide Parts</label>`}<button data-tour="${k}">Geführte Einrichtung</button></div>`;}).join('')+
     ins.filter(x=>!profOf(x.name)).map(x=>`<div class="dev"><b>${esc(x.name)}</b><span class="ok">verbunden</span><select data-dev="${esc(x.name)}" aria-label="Rolle">${Object.entries(ROLE_L).map(([r,l])=>`<option value="${r}"${roleOf(x.name)===r?' selected':''}>${l}</option>`).join('')}</select><span class="no">Einzelne Knöpfe per MIDI-Learn</span></div>`).join('')+
     (midi?'':'<p class="hint">Erst „Audio starten“, dann erscheinen die Geräte hier.</p>');
   $('#padmapT').innerHTML=`<thead><tr><th>Modus</th><th>Links (Deck 1)</th><th>Rechts (Deck 2)</th></tr></thead><tbody>${Object.entries(DMODE).map(([m,l])=>`<tr><td>${l}</td>${['L','R'].map(s=>`<td><select data-pm="${s}:${m}" aria-label="${l} ${s}">${Object.entries(PADFN).map(([f,n])=>`<option value="${f}"${PADMAP[s][m]===f?' selected':''}>${n}</option>`).join('')}</select></td>`).join('')}</tr>`).join('')}</tbody>`;
@@ -938,7 +938,7 @@ $('#steuerung').addEventListener('click',e=>{const t=e.target.closest('[data-tou
     if(e.target.id==='kwAudioB'){KWD.call('kwAudioSettings');return;}}
   const tt=e.target.closest('[data-test]');if(tt){const i=+tt.dataset.test,sl=SLOTS[i],ch=(sl.ch-1)&15;if(!(window.KWD&&sl.plugin)&&!outPort(sl)){toast('Für diesen Slot ist weder ein Plugin noch ein MIDI-Port gewählt');return;}
     slotSend(i,[0x90|ch,60,100]);setTimeout(()=>slotSend(i,[0x80|ch,60,0]),450);toast('Test-Ton an '+sl.name+' (Kanal '+sl.ch+')');}});
-$('#steuerung').addEventListener('change',e=>{const t=e.target;
+$('#steuerung').addEventListener('change',e=>{const t=e.target;if('susall' in t.dataset){LS.set('kw.susAll',t.checked);renderSheet();if(A){pSend(0,{t:'sus',v:false});pSend(1,{t:'sus',v:false});}return;}
   if(t.dataset.dev){roles[t.dataset.dev]=t.value;LS.set('kw.roles',roles);panic();return;}
   if(t.dataset.pm){const [s,m]=t.dataset.pm.split(':');PADMAP[s][m]=t.value;LS.set('kw.padmap',PADMAP);return;}
   if(t.id==='vstOffI'){vstOff=Math.max(-500,Math.min(500,+t.value||0));LS.set('kw.vstOff',vstOff);return;}
@@ -986,7 +986,7 @@ function onMidi(ev,inp){
     if(kind==='on')nOn(pi,d1,d2/127);
     else if(kind==='off')nOff(pi,d1);
     else if(kind==='bend'&&A)pSend(pi,{t:'bend',v:(((d2<<7)|d1)-8192)/8192});
-    else if(kind==='cc'&&A){if(d1===64)pSend(pi,{t:'sus',v:d2>=64});else if(d1===1)pSend(pi,{t:'mod',v:d2/127});else if(d1===123||d1===120)pSend(pi,{t:'panic'});}
+    else if(kind==='cc'&&A){if(d1===64){const v=d2>=64;if(LS.get('kw.susAll',true)){pSend(0,{t:'sus',v});pSend(1,{t:'sus',v});}else pSend(pi,{t:'sus',v});}else if(d1===1)pSend(pi,{t:'mod',v:d2/127});else if(d1===123||d1===120)pSend(pi,{t:'panic'});}
   }
 }
 /* Vorbelegung ohne Einrichtung (übliche Werkseinstellungen; die geführte Einrichtung überschreibt das) */
@@ -1229,10 +1229,10 @@ function renderSheet(){const el=$('#sheet');if(!el||!VIS.steuerung)return;const 
     <div><h4>Regler (Mixer | Synth)</h4><div class="sknobs">${Array.from({length:8},(_,i)=>ctl('Regler '+(i+1),'Spur '+(i+1)+' | '+MACROS[i].l,mappedTo(oxy,'c:knob'+i))).join('')}</div></div>
     <div><h4>Pads (Modus ${['Drums','Presets','Looper','Song'][padMode]})</h4><div class="spads">${Array.from({length:8},(_,i)=>`<div class="sp">${esc(padLabel('pads',i))}</div>`).join('')}</div></div>
     <div><h4>Transport</h4><div class="srow">${ctl('Play','Start',mappedTo(oxy,'a:play'))}${ctl('Stop','Stop',mappedTo(oxy,'a:stop'))}${ctl('Record','Rec gewählte Spur',mappedTo(oxy,'a:recSel'))}${ctl('Loop','Regler: Mixer/Synth',mappedTo(oxy,'a:knobMode'))}${ctl('<<','Spur zurück',mappedTo(oxy,'a:selPrev'))}${ctl('>>','Spur vor',mappedTo(oxy,'a:selNext'))}</div></div></div></div>
-   <div class="sdev"><h3>Roland FP-30</h3><div class="srow">${ctl('Tasten',ROLE_L[roleOf('FP-30')]||'Part A')}${ctl('Pedal','Sustain')}</div></div>
+   <div class="sdev"><h3>Roland FP-30</h3><div class="srow">${ctl('Tasten',ROLE_L[roleOf('FP-30')]||'Part A')}${ctl('Pedal',LS.get('kw.susAll',true)?'Sustain Part A + B':'Sustain')}</div></div>
    <p class="hint">Gestrichelt = noch nicht über die geführte Einrichtung bestätigt (Werkseinstellung wird angenommen).</p>`;}
 $('#sheetPrint').addEventListener('click',()=>{document.body.classList.add('printsheet');try{window.print();}catch(e){}setTimeout(()=>document.body.classList.remove('printsheet'),500);});
-$('#steuerung').addEventListener('change',e=>{const t=e.target;if(t.dataset.led){LEDON[t.dataset.led]=t.checked;LS.set('kw.led',LEDON);if(!t.checked)ledsOff(t.dataset.led);}
+$('#steuerung').addEventListener('change',e=>{const t=e.target;if('susall' in t.dataset){LS.set('kw.susAll',t.checked);renderSheet();if(A){pSend(0,{t:'sus',v:false});pSend(1,{t:'sus',v:false});}return;}if(t.dataset.led){LEDON[t.dataset.led]=t.checked;LS.set('kw.led',LEDON);if(!t.checked)ledsOff(t.dataset.led);}
   if(t.dataset.pm||t.dataset.dev)renderSheet();});
 
 /* ================= Zeichnen (nur Sichtbares, Größen per ResizeObserver) ================= */
