@@ -913,7 +913,7 @@ function askTour(name){const p=profOf(name);if(!p||toured.includes(p)||askedTour
   el.innerHTML=`<div class="tdev">Neues Gerät erkannt</div><div class="ttitle">${esc(name)}</div><div class="ttxt">Soll ich dir jede Funktion einmal zeigen? Du drückst dann jeweils den passenden Knopf am Gerät (${TOURS[p].steps().length} Schritte, überspringen jederzeit möglich).</div><div class="mrow" style="margin-top:12px"><button data-tl="later">Später</button><button data-tl="${p}" class="on">Jetzt einrichten</button></div>`;
   el.hidden=false;}
 $('#tourAsk').addEventListener('click',e=>{const b=e.target.closest('[data-tl]');if(!b)return;$('#tourAsk').hidden=true;if(b.dataset.tl!=='later')startTour(b.dataset.tl);});
-function renderCtl(){if(!VIS.steuerung)return;renderSheet();
+function renderCtl(){if(typeof refreshMLTargets==='function'&&typeof ML!=='undefined')try{refreshMLTargets();}catch(e){}if(!VIS.steuerung)return;renderSheet();
   const ins=midi?[...midi.inputs.values()]:[],outs=midi?[...midi.outputs.values()]:[];
   $('#ctlDevs').innerHTML=Object.entries(TOURS).map(([k,T])=>{const inp=ins.find(x=>T.m.test(x.name));
     return`<div class="dev"><b>${T.n}</b><span class="${inp?'ok':'no'}">${inp?'verbunden':'nicht verbunden'}</span><span class="no">${toured.includes(k)?'eingerichtet':''}</span>${inp?`<select data-dev="${esc(inp.name)}" aria-label="Rolle">${Object.entries(ROLE_L).map(([r,l])=>`<option value="${r}"${roleOf(inp.name)===r?' selected':''}>${l}</option>`).join('')}</select>`:''}${k!=='fp'?`<label class="no"><input type="checkbox" data-led="${k}"${LEDON[k]!==false?' checked':''}> LEDs</label>`:''}<button data-tour="${k}">Geführte Einrichtung</button></div>`;}).join('')+
@@ -1098,14 +1098,14 @@ ML.forEach(m=>{Object.assign(m,Object.assign({ev:[],bars:2,src:'all',q:'16',t1:'
 let mlSaveT=0;const mlSave=()=>{clearTimeout(mlSaveT);mlSaveT=setTimeout(()=>LS.set('kw.mloops',ML.map(m=>({ev:m.ev,bars:m.bars,src:m.src,q:m.q,t1:m.t1,t2:m.t2,mute:m.mute,off:m.off}))),300);};
 const beatF=()=>Math.round(A.sr*60/bpm);
 function heardRel(){const ts=A.ctx.getOutputTimestamp();const ct=ts.contextTime+(performance.now()-ts.performanceTime)/1000;return ct*A.sr-tStart;}
-const frameToPerf=F=>{const ts=A.ctx.getOutputTimestamp();return ts.performanceTime+(F/A.sr-ts.contextTime)*1000;};
+const frameToPerf=F=>performance.now()+(F/A.sr-A.ctx.currentTime+(A.ctx.outputLatency||A.ctx.baseLatency||0))*1000;
 function mlNote(pi,n,v,on){if(!A||!running)return;const rel=heardRel(),bf=beatF();
   ML.forEach((m,k)=>{if(m.src!=='all'&&m.src!==(pi?'B':'A'))return;
     const L=m.bars*4*bf;let r=rel;
     if(m.st==='arm'){if(on&&m.armAt-rel<bf/4&&m.armAt-rel>=0)r=m.armAt;else return;}
     else if(m.st!=='rec'&&m.st!=='od')return;
     const pos=(((r%L)+L)%L)/bf;
-    if(on)m.open[n]={p:pos,v,r};
+    if(on)m.open[n]={p:pos,v,r,n};
     else{const o=m.open[n];if(!o)return;delete m.open[n];mlPush(m,o,(r-o.r)/bf);}});}
 function mlPush(m,o,d){const g=QG[m.q]||0,L=m.bars*4;let p=o.p;if(g){p=Math.round(p/g)*g;}p=((p%L)+L)%L;m.ev.push({p,d:Math.max(0.05,Math.min(d,L)),n:+o.n||0,v:o.v});m.ev.sort((a,b)=>a.p-b.p);renderML();mlSave();}
 function mlCloseOpen(m,r){const bf=beatF();for(const n in m.open){const o=m.open[n];mlPush(m,{...o,n:+n},(r-o.r)/bf);}m.open={};}
@@ -1142,7 +1142,11 @@ setInterval(()=>{if(!A||!running){mlFrom=0;return;}
         for(const t of [m.t1,m.t2]){if(!t)continue;mlSend(t,{t:'on',n:e.n,v:e.v},F);mlSend(t,{t:'off',n:e.n},Fo);m.snd.set(t+'|'+e.n,1);}}}});
   mlFrom=to;},20);
 const mlEl=$('#mlanes');
-function mlTargets(sel){const o=[['','—'],['A','Part A'],['B','Part B'],...SLOTS.map((s,i)=>['x'+i,'VST '+(i+1)+': '+s.name])];return o.map(([v,l])=>`<option value="${v}"${sel===v?' selected':''}>${esc(l)}</option>`).join('');}
+function slotLabel(s,i){const pl=s.plugin&&typeof PLUGINS!=='undefined'?[...PLUGINS].find(p=>p.id===s.plugin):null;
+  const nm=pl?pl.name:(s.name||'VST '+(i+1));const ok=(window.KWD&&s.plugin)||outPort(s);
+  return 'Slot '+(i+1)+': '+(nm===('VST '+(i+1))?'leer':nm)+(ok?'':' (nicht verbunden)');}
+function refreshMLTargets(){if(!mlEl)return;mlEl.querySelectorAll('[data-ml]').forEach(el=>{const m=ML[+el.dataset.ml];['t1','t2'].forEach(f=>{const s=el.querySelector('[data-mlf="'+f+'"]');if(s)s.innerHTML=mlTargets(m[f]);});});}
+function mlTargets(sel){const o=[['','—'],['A','Part A'],['B','Part B'],...SLOTS.map((s,i)=>['x'+i,slotLabel(s,i)])];return o.map(([v,l])=>`<option value="${v}"${sel===v?' selected':''}>${esc(l)}</option>`).join('');}
 function buildML(){mlEl.innerHTML=`<div class="mlh"><b class="cond">MIDI-LOOPS</b><span class="hint">Nehmen Noten statt Audio auf und spielen sie an bis zu zwei Ziele – z. B. zwei Plugins gleichzeitig.</span></div>`+ML.map((m,k)=>`<div class="mlane" data-ml="${k}" style="--tc:${MLC[k]}">
    <div class="ln"><b>M${k+1}</b><span data-mls></span></div>
    <div class="lcfg"><select data-mlf="src" aria-label="Quelle">${[['all','Alle Keyboards'],['A','Part A'],['B','Part B']].map(([v,l])=>`<option value="${v}"${m.src===v?' selected':''}>${l}</option>`).join('')}</select>
