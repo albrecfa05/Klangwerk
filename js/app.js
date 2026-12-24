@@ -459,7 +459,7 @@ function renderPiano(){buildGeo();roll._dirty=true;let h='';
   for(let n=pLo;n<=pHi;n++){const g=geo[n],lab=names==='off'?(n%12===0?nName(n):''):nName(n);
     h+=`<div class="${g.b?'k':'w'}" data-n="${n}" style="left:${g.x*100}%;width:${g.w*100}%">${lab&&(!g.b||names!=='off')?`<span>${g.b?lab.replace(/\d+$/,''):lab}</span>`:''}</div>`;}
   piano.innerHTML=h;for(let n=pLo;n<=pHi;n++)paintKey(n);}
-function paintKey(n){const el=piano.querySelector(`[data-n="${n}"]`);if(!el)return;
+function paintKey(n){if(typeof tkPaint==='function'&&tkEl)tkPaint(n);const el=piano.querySelector(`[data-n="${n}"]`);if(!el)return;
   const c=userHeld[0].has(n)?'var(--acc)':userHeld[1].has(n)?'var(--b)':autoCol.get(n)||null;
   el.classList.toggle('lit',!!c);if(c)el.style.setProperty('--kc',c);el.classList.toggle('want',want.has(n));}
 function setRange(lo,hi){pLo=Math.max(21,lo);pHi=Math.min(108,hi);renderPiano();}
@@ -1235,6 +1235,92 @@ $('#sheetPrint').addEventListener('click',()=>{document.body.classList.add('prin
 $('#steuerung').addEventListener('change',e=>{const t=e.target;if('susall' in t.dataset){LS.set('kw.susAll',t.checked);renderSheet();if(A){pSend(0,{t:'sus',v:false});pSend(1,{t:'sus',v:false});}return;}if(t.dataset.led){LEDON[t.dataset.led]=t.checked;LS.set('kw.led',LEDON);if(!t.checked)ledsOff(t.dataset.led);}
   if(t.dataset.pm||t.dataset.dev)renderSheet();});
 
+/* ================= Touch-Klavier (Vollbild, echte Tastenproportionen, Mehrfinger) ================= */
+const TK=Object.assign({rows:1,n:0,names:true,vel:true,glide:true,haptic:false,R:[{part:0,start:16},{part:1,start:9}]},LS.get('kw.touch',{}));
+const tkSave=()=>LS.set('kw.touch',{rows:TK.rows,n:TK.n,names:TK.names,vel:TK.vel,glide:TK.glide,haptic:TK.haptic,R:TK.R});
+const WHITES=[];for(let n=21;n<=108;n++)if(!BLACK[n%12])WHITES.push(n);
+const TKBOFF={1:0.61,3:0.81,6:0.567,8:0.71,10:0.853},TKBW=0.58,TKBL=0.635;
+let tkEl=null,tkSus=false,tkLock=null;const tkPtr=new Map();
+let tkAuto=0;const tkN=()=>{if(TK.n)return TK.n;if(tkAuto)return tkAuto;const H=Math.max(120,(innerHeight-60)/TK.rows-70);return Math.max(12,Math.min(28,Math.round((innerWidth-30)/(H/6.2))));};
+function tkGeo(r){const n=tkN(),s=Math.max(0,Math.min(WHITES.length-n,r.start)),g=[];r.start=s;
+  for(let i=0;i<n;i++){const w=WHITES[s+i];g.push({n:w,x:i,w:1,b:0});const b=w+1;if(b<=108&&BLACK[b%12])g.push({n:b,x:i+TKBOFF[b%12],w:TKBW,b:1});}return{g,n};}
+function tkLabel(n){return nName(n);}
+function tkRender(again){if(!tkEl)return;const rows=tkEl.querySelector('.tkrows');let h='';
+  for(let ri=0;ri<TK.rows;ri++){const r=TK.R[ri],{g,n}=tkGeo(r),lo=WHITES[r.start],hi=WHITES[r.start+n-1];
+    h+=`<div class="tkrow" data-r="${ri}"><div class="tkhead">
+      <button data-tk="part" data-r="${ri}" class="tkp${r.part?' b':''}">Part ${r.part?'B':'A'}</button>
+      <button data-tk="oct" data-d="-7" data-r="${ri}" aria-label="Oktave tiefer">◀ Oktave</button>
+      <button data-tk="oct" data-d="-1" data-r="${ri}" aria-label="Eine Taste tiefer">‹</button>
+      <span class="tkrng">${tkLabel(lo)} – ${tkLabel(hi)}</span>
+      <button data-tk="oct" data-d="1" data-r="${ri}" aria-label="Eine Taste höher">›</button>
+      <button data-tk="oct" data-d="7" data-r="${ri}" aria-label="Oktave höher">Oktave ▶</button>
+      <div class="tkmap" data-r="${ri}">${WHITES.map((w,i)=>`<i class="${w%12===0?'c':''}"></i>`).join('')}<b style="left:${r.start/WHITES.length*100}%;width:${n/WHITES.length*100}%"></b></div>
+      ${outSel[r.part].mode==='none'?`<button data-tk="son" data-r="${ri}" class="tkwarn">Kein Klang – Synth für Part ${r.part?'B':'A'} einschalten</button>`:''}
+    </div><div class="tkfelt"></div><div class="tkkeys" data-r="${ri}">${g.map(k=>`<div class="${k.b?'tb':'tw'}" data-n="${k.n}" style="left:${k.x/n*100}%;width:${k.w/n*100}%">${!k.b&&TK.names?`<span${k.n%12===0?' class="c"':''}>${nName(k.n).replace(/-?\d+$/,m=>k.n%12===0?m:'')}</span>`:''}</div>`).join('')}</div></div>`;}
+  rows.innerHTML=h;tkEl.querySelectorAll('.tkkeys [data-n]').forEach(el=>tkPaintEl(el,+el.dataset.n));
+  const ts=tkEl.querySelector('[data-tk="rows"]');if(ts)ts.textContent=TK.rows===2?'2 Reihen':'1 Reihe';
+  tkEl.querySelector('#tkN').value=tkN();tkEl.querySelector('#tkNv').textContent=tkN();
+  ['names','vel','glide','haptic'].forEach(k=>tkEl.querySelector(`[data-tk="${k}"]`).classList.toggle('on',!!TK[k]));tkEl.querySelector('[data-tk="auto"]').classList.toggle('on',!TK.n);
+  tkEl.querySelector('[data-tk="sus"]').classList.toggle('on',tkSus);
+  if(!TK.n&&!again){const k=tkEl.querySelector('.tkkeys').getBoundingClientRect();if(k.height>30){const w=Math.max(10,Math.min(30,Math.round(k.width/(k.height/6.2))));if(w!==tkN()){tkAuto=w;tkRender(true);}}}}
+function tkPaintEl(el,n){const pi=+el.closest('.tkrow').querySelector('.tkp').classList.contains('b');
+  const c=userHeld[0].has(n)?'var(--acc)':userHeld[1].has(n)?'var(--b)':autoCol.get(n)||null;el.classList.toggle('dn',!!c);if(c)el.style.setProperty('--kc',c);}
+function tkPaint(n){if(!tkEl)return;tkEl.querySelectorAll(`.tkkeys [data-n="${n}"]`).forEach(el=>tkPaintEl(el,n));}
+function tkHit(keys,x,y){const R=keys.getBoundingClientRect(),ri=+keys.dataset.r,{g,n}=tkGeo(TK.R[ri]),fx=(x-R.left)/R.width*n,fy=(y-R.top)/R.height;
+  if(fy<0||fy>1||fx<0||fx>=n)return null;
+  if(fy<TKBL)for(const k of g)if(k.b&&fx>=k.x&&fx<k.x+k.w)return{n:k.n,v:0.3+0.7*Math.min(1,fy/TKBL)};
+  for(const k of g)if(!k.b&&fx>=k.x&&fx<k.x+1)return{n:k.n,v:0.3+0.7*Math.min(1,fy/0.95)};return null;}
+function tkVel(e,h){if(e.pointerType==='pen'&&e.pressure>0)return 0.2+0.8*e.pressure;return TK.vel?h.v:0.8;}
+function tkDown(e){const keys=e.target.closest('.tkkeys');if(!keys)return;e.preventDefault();if(!A)return;
+  const h=tkHit(keys,e.clientX,e.clientY);if(!h)return;try{keys.setPointerCapture(e.pointerId);}catch(_){}const pi=TK.R[+keys.dataset.r].part;
+  tkPtr.set(e.pointerId,{keys,pi,n:h.n});nOn(pi,h.n,tkVel(e,h));if(TK.haptic&&navigator.vibrate)navigator.vibrate(6);}
+function tkMove(e){const p=tkPtr.get(e.pointerId);if(!p||!TK.glide)return;
+  const keys=(document.elementFromPoint(e.clientX,e.clientY)||{}).closest?.('.tkkeys')||p.keys,h=tkHit(keys,e.clientX,e.clientY);
+  if(!h||h.n===p.n&&keys===p.keys)return;const pi=TK.R[+keys.dataset.r].part;
+  nOff(p.pi,p.n);if(![...tkPtr.values()].some(q=>q!==p&&q.n===h.n&&q.pi===pi))nOn(pi,h.n,tkVel(e,h));Object.assign(p,{keys,pi,n:h.n});}
+function tkUp(e){const p=tkPtr.get(e.pointerId);if(!p)return;tkPtr.delete(e.pointerId);
+  if(![...tkPtr.values()].some(q=>q.n===p.n&&q.pi===p.pi))nOff(p.pi,p.n);}
+function tkSetSus(v){tkSus=v;for(const pi of new Set(TK.R.slice(0,TK.rows).map(r=>r.part)))pSend(pi,{t:'sus',v});
+  if(tkEl)tkEl.querySelector('[data-tk="sus"]').classList.toggle('on',v);}
+function tkBuild(){tkEl=document.createElement('div');tkEl.className='tk';tkEl.innerHTML=`<div class="tkbar">
+  <button data-tk="close">✕ Schließen</button><div class="tkscroll"><b class="tkt">Touch-Klavier</b>
+  <button data-tk="rows"></button>
+  <label>Tasten <input type="range" id="tkN" min="7" max="36" step="1"><span id="tkNv"></span></label><button data-tk="auto" title="Tastenbreite wie beim echten Klavier passend zum Bildschirm">Auto</button>
+  <button data-tk="names">Notennamen</button><button data-tk="vel" title="Weiter vorne auf der Taste tippen = lauter">Anschlag</button>
+  <button data-tk="glide" title="Mit dem Finger über die Tasten wischen spielt Glissando">Gleiten</button><button data-tk="haptic" title="Kurzes Vibrieren beim Anschlag (nur Android)">Vibration</button>
+  </div><button data-tk="sus" class="tksus" title="Antippen: Pedal an/aus · Gedrückt halten: Pedal solange gehalten">Pedal</button>
+  <button data-tk="fs">Vollbild</button></div><div class="tkrows"></div><div class="tkrot">Tipp: Gerät quer halten</div>`;
+  document.body.appendChild(tkEl);
+  tkEl.addEventListener('pointerdown',tkDown,{passive:false});tkEl.addEventListener('pointermove',tkMove);
+  tkEl.addEventListener('pointerup',tkUp);tkEl.addEventListener('pointercancel',tkUp);tkEl.addEventListener('lostpointercapture',tkUp);
+  tkEl.addEventListener('contextmenu',e=>e.preventDefault());
+  let susT=0,susHold=false;const sb=tkEl.querySelector('[data-tk="sus"]');
+  sb.addEventListener('pointerdown',e=>{e.preventDefault();susT=performance.now();susHold=!tkSus;if(susHold)tkSetSus(true);});
+  sb.addEventListener('pointerup',()=>{const held=performance.now()-susT>300;if(susHold){if(held)tkSetSus(false);}else tkSetSus(false);});
+  tkEl.addEventListener('click',e=>{const b=e.target.closest('[data-tk]');if(!b)return;const k=b.dataset.tk,ri=+b.dataset.r;
+    if(k==='close')return tkClose();
+    if(k==='rows'){TK.rows=TK.rows===2?1:2;}
+    else if(k==='part'){tkAllOff();TK.R[ri].part^=1;}
+    else if(k==='oct'){tkAllOff();TK.R[ri].start+=+b.dataset.d;}
+    else if(['names','vel','glide','haptic'].includes(k))TK[k]=!TK[k];
+    else if(k==='son'){setSynth(TK.R[ri].part,true);toast('Interner Synth für Part '+(TK.R[ri].part?'B':'A')+' an');}
+    else if(k==='fs'){tkFull(!document.fullscreenElement);return;}
+    else return;tkSave();tkRender();});
+  tkEl.querySelector('#tkN').addEventListener('input',e=>{TK.n=+e.target.value;tkSave();tkRender();});
+  tkEl.addEventListener('pointerdown',e=>{const m=e.target.closest('.tkmap');if(!m)return;const ri=+m.dataset.r;try{m.setPointerCapture(e.pointerId);}catch(_){}
+    const go=ev=>{const R=m.getBoundingClientRect(),c=Math.round((ev.clientX-R.left)/R.width*WHITES.length-tkN()/2);if(c!==TK.R[ri].start){tkAllOff();TK.R[ri].start=c;tkRender();}};
+    go(e);const mv=ev=>go(ev),up=()=>{m.removeEventListener('pointermove',mv);tkSave();};m.addEventListener('pointermove',mv);m.addEventListener('pointerup',up,{once:true});});
+}
+function tkAllOff(){for(const p of tkPtr.values())nOff(p.pi,p.n);tkPtr.clear();}
+async function tkFull(on){try{if(on){await document.documentElement.requestFullscreen({navigationUI:'hide'});try{await screen.orientation.lock('landscape');}catch(e){}}
+  else if(document.fullscreenElement)await document.exitFullscreen();}catch(e){}}
+async function tkOpen(){if(!tkEl)tkBuild();tkEl.hidden=false;document.body.classList.add('tkopen');tkRender();
+  if(matchMedia('(pointer:coarse)').matches)tkFull(true);try{tkLock=await navigator.wakeLock?.request('screen');}catch(e){}}
+function tkClose(){tkAllOff();if(tkSus)tkSetSus(false);tkEl.hidden=true;document.body.classList.remove('tkopen');tkFull(false);try{tkLock&&tkLock.release();}catch(e){}tkLock=null;}
+addEventListener('resize',()=>{if(tkEl&&!tkEl.hidden&&!TK.n){tkAuto=0;tkRender();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&tkEl&&!tkEl.hidden)tkAllOff();});
+$$('[data-touch]').forEach(b=>b.addEventListener('click',()=>tkOpen()));
+
 /* ================= Zeichnen (nur Sichtbares, Größen per ResizeObserver) ================= */
 const SZ=new WeakMap();
 const ro=new ResizeObserver(es=>{for(const e of es){const c=e.target,dpr=Math.min(2,devicePixelRatio||1),W=Math.round(c.clientWidth*dpr),H=Math.round(c.clientHeight*dpr);SZ.set(c,{W,H,dpr});if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;c._dirty=true;}});
@@ -1286,7 +1372,8 @@ if(window.KWD){
   KWD.on('kwScan',p=>{const el=$('#kwScanS');if(p.done){if(el)el.textContent=(p.count||0)+' Plugins gefunden';KWD.call('kwPlugins').then(l=>{PLUGINS=l||[];renderCtl();});}else if(el)el.textContent='Prüfe '+Math.round(p.progress*100)+'%: '+p.name;});
   document.title='Klangwerk Desktop';
 }
+$('#goTouch').addEventListener('click',()=>{window.__tkAfter=1;if(outSel[0].mode==='none'){outSel[0].mode='int';outSel[0].bySec=false;LS.set('kw.out2',outSel);}$('#go').click();});
 $('#go').addEventListener('click',async()=>{$('#go').disabled=true;$('#go').textContent='Lädt …';
-  try{await initAudio();await A.ctx.resume();$('#start').remove();initMIDI();startDraw();renderMixer();}
+  try{await initAudio();await A.ctx.resume();$('#start').remove();initMIDI();startDraw();renderMixer();if(window.__tkAfter||location.hash==='#touch'){renderSynthState();tkOpen();}}
   catch(e){console.error(e);$('#go').disabled=false;$('#go').textContent='Audio starten';toast('Audio konnte nicht starten: '+e.message);}});
 }

@@ -13,6 +13,7 @@
   <h1>KLANGWERK</h1>
   <p>Zwei 8-stimmige Polysynth-Parts im Stil der frühen 80er, eine 8-Spur-Loopstation und eine Notenrolle mit fallenden Noten. FP-30, Oxygen und DDJ-400 kannst du gleichzeitig benutzen.</p>
   <button id="go">Audio starten</button>
+  <p><button id="goTouch">Direkt zum Touch-Klavier</button></p>
   <p style="font-size:13px">In Chrome oder Edge öffnen und den MIDI-Zugriff erlauben.</p>
 </div></div>
 
@@ -30,6 +31,7 @@
   <div class="grp">
     <span id="info"></span>
     <label>Master <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+    <button data-touch title="Klavier im Vollbild per Touchscreen spielen">Touch-Klavier</button>
     <button id="learnBtn">MIDI-Learn</button>
     <button id="midiBtn">MIDI <i class="led" id="midiLed"></i></button>
     <button data-act="panic" data-learn="a:panic" data-name="Panik">Panik</button>
@@ -142,6 +144,7 @@
     <label>Klaviatur <select id="kRange"><option value="auto">automatisch</option><option value="25">25 Tasten</option><option value="37">37 Tasten</option><option value="49">49 Tasten</option><option value="61" selected>61 Tasten</option><option value="88">88 Tasten</option></select></label>
     <label>Zoom <input type="range" id="sZoom" min="60" max="420" value="170" style="width:90px"></label>
     <span>Bildschirm-Klaviatur und Computer-Tastatur spielen den gewählten Part.</span>
+    <button data-touch>Touch-Klavier (Vollbild)</button>
   </div>
 </section>
 
